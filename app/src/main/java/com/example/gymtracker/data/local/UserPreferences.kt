@@ -27,6 +27,15 @@ class UserPreferences @Inject constructor(
     private val _hasWorkoutDraft = MutableStateFlow(prefs.contains(KEY_WORKOUT_DRAFT))
     val hasWorkoutDraft: StateFlow<Boolean> = _hasWorkoutDraft.asStateFlow()
 
+    private val _weeklyGoal = MutableStateFlow(prefs.getInt(KEY_WEEKLY_GOAL, 3))
+    val weeklyGoal: StateFlow<Int> = _weeklyGoal.asStateFlow()
+
+    private val _reminderEnabled = MutableStateFlow(prefs.getBoolean(KEY_REMINDER_ENABLED, false))
+    val reminderEnabled: StateFlow<Boolean> = _reminderEnabled.asStateFlow()
+
+    private val _reminderHour = MutableStateFlow(prefs.getInt(KEY_REMINDER_HOUR, 18))
+    val reminderHour: StateFlow<Int> = _reminderHour.asStateFlow()
+
     private fun loadThemeMode(): ThemeMode {
         val raw = prefs.getString(KEY_THEME_MODE, ThemeMode.DARK.name) ?: ThemeMode.DARK.name
         return runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.DARK)
@@ -60,10 +69,30 @@ class UserPreferences @Inject constructor(
         _hasWorkoutDraft.value = false
     }
 
+    fun setWeeklyGoal(goal: Int) {
+        val clamped = goal.coerceIn(1, 7)
+        prefs.edit().putInt(KEY_WEEKLY_GOAL, clamped).apply()
+        _weeklyGoal.value = clamped
+    }
+
+    fun setReminderEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_REMINDER_ENABLED, enabled).apply()
+        _reminderEnabled.value = enabled
+    }
+
+    fun setReminderHour(hour: Int) {
+        val clamped = hour.coerceIn(7, 22)
+        prefs.edit().putInt(KEY_REMINDER_HOUR, clamped).apply()
+        _reminderHour.value = clamped
+    }
+
     companion object {
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_REST_SECONDS = "default_rest_seconds"
         private const val KEY_AUTO_REST = "auto_start_rest_timer"
         private const val KEY_WORKOUT_DRAFT = "active_workout_draft_json"
+        private const val KEY_WEEKLY_GOAL = "weekly_workout_goal"
+        private const val KEY_REMINDER_ENABLED = "workout_reminder_enabled"
+        private const val KEY_REMINDER_HOUR = "workout_reminder_hour"
     }
 }

@@ -61,8 +61,9 @@ fun TrainScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     QuickStatPill(
-                        label = "За 7 дней",
-                        value = "${state.weeklyWorkoutsCount} тр.",
+                        label = "Эта неделя",
+                        value = "${state.doneThisWeek} из ${state.weeklyGoal}",
+                        highlight = state.doneThisWeek >= state.weeklyGoal,
                         modifier = Modifier.weight(1f)
                     )
                     QuickStatPill(

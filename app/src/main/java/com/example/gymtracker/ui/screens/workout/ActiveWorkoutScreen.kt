@@ -34,6 +34,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.gymtracker.data.local.ExerciseEntity
 import com.example.gymtracker.data.model.ExerciseType
 import com.example.gymtracker.domain.Formulas
+import com.example.gymtracker.domain.ProgressionStatus
 import com.example.gymtracker.service.RestTimerState
 import com.example.gymtracker.ui.components.ExercisePickerSheet
 import com.example.gymtracker.ui.components.ExerciseProgressSheet
@@ -346,6 +347,26 @@ private fun ExerciseWorkoutCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    item.progressionHint?.let { hint ->
+                        Spacer(Modifier.height(4.dp))
+                        val isIncrease = item.progressionStatus == ProgressionStatus.INCREASE
+                        val bg = if (isIncrease) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                        else MaterialTheme.colorScheme.surfaceContainerHigh
+                        val fg = if (isIncrease) MaterialTheme.colorScheme.onSecondaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = bg
+                        ) {
+                            Text(
+                                text = "План: $hint",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isIncrease) FontWeight.SemiBold else FontWeight.Normal,
+                                color = fg,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                 }
 
                 Box {

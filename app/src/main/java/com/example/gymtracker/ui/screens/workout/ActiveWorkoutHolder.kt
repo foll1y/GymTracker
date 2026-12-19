@@ -5,6 +5,8 @@ import com.example.gymtracker.data.local.*
 import com.example.gymtracker.data.model.ExerciseType
 import com.example.gymtracker.data.model.MuscleGroup
 import com.example.gymtracker.domain.Formulas
+import com.example.gymtracker.domain.ProgressionEngine
+import com.example.gymtracker.domain.ProgressionStatus
 import com.example.gymtracker.service.RestTimerManager
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -32,7 +34,9 @@ data class ActiveExercise(
     val exercise: ExerciseEntity,
     val sets: List<ActiveSet> = emptyList(),
     val allTimeMaxWeightKg: Float = 0f,
-    val isWeighted: Boolean = false
+    val isWeighted: Boolean = false,
+    val progressionHint: String? = null,
+    val progressionStatus: ProgressionStatus? = null
 )
 
 data class ActiveWorkoutState(
@@ -106,14 +110,22 @@ class ActiveWorkoutHolder @Inject constructor(
                 val maxHistWeight = history.maxOfOrNull { it.weightKg } ?: 0f
 
                 val targetCount = planEx.planExercise.targetSets.coerceIn(1, 12)
-                val targetReps = Regex("\\d+").find(planEx.planExercise.targetReps)?.value
+                val rec = ProgressionEngine.recommend(
+                    history = history,
+                    targetRepsText = planEx.planExercise.targetReps,
+                    equipment = ex.equipment,
+                    muscleGroup = ex.muscleGroup,
+                    exerciseType = ex.exerciseType
+                )
+                val targetReps = rec?.suggestedReps?.toString()
+                    ?: Regex("\\d+").find(planEx.planExercise.targetReps)?.value
                     ?: lastSets.firstOrNull()?.reps?.takeIf { it > 0 }?.toString()
                     ?: "10"
 
                 val planWeightKg = planEx.planExercise.targetWeightKg?.takeIf { it > 0f }
                 val sets = (0 until targetCount).map { idx ->
                     val last = lastSets.getOrNull(idx) ?: lastSets.lastOrNull()
-                    val weightKg = planWeightKg ?: last?.weightKg?.takeIf { it > 0f }
+                    val weightKg = rec?.suggestedWeightKg ?: planWeightKg ?: last?.weightKg?.takeIf { it > 0f }
                     ActiveSet(
                         weight = weightKg?.let { Formulas.formatNumber(it) } ?: "",
                         reps = targetReps,
@@ -128,7 +140,9 @@ class ActiveWorkoutHolder @Inject constructor(
                     sets = sets,
                     allTimeMaxWeightKg = maxHistWeight,
                     isWeighted = ex.exerciseType == ExerciseType.WEIGHTED_BODYWEIGHT &&
-                        sets.any { (it.weight.toFloatOrNull() ?: 0f) > 0f }
+                        sets.any { (it.weight.toFloatOrNull() ?: 0f) > 0f },
+                    progressionHint = rec?.hintText,
+                    progressionStatus = rec?.status
                 )
             }
 
@@ -170,12 +184,21 @@ class ActiveWorkoutHolder @Inject constructor(
         val lastSets = workoutDao.getLastSetsForExercise(exercise.id)
         val history = workoutDao.getExerciseHistory(exercise.id).first()
         val maxHistWeight = history.maxOfOrNull { it.weightKg } ?: 0f
+        val rec = ProgressionEngine.recommend(
+            history = history,
+            targetRepsText = "8-12",
+            equipment = exercise.equipment,
+            muscleGroup = exercise.muscleGroup,
+            exerciseType = exercise.exerciseType
+        )
 
         val sets = if (lastSets.isNotEmpty()) {
             lastSets.map { last ->
+                val suggestedW = rec?.suggestedWeightKg ?: last.weightKg.takeIf { it > 0f }
+                val suggestedR = rec?.suggestedReps ?: last.reps.takeIf { it > 0 }
                 ActiveSet(
-                    weight = if (last.weightKg > 0f) Formulas.formatNumber(last.weightKg) else "",
-                    reps = if (last.reps > 0) last.reps.toString() else "",
+                    weight = suggestedW?.let { Formulas.formatNumber(it) } ?: "",
+                    reps = suggestedR?.toString() ?: "",
                     isCompleted = false,
                     previousWeightKg = last.weightKg,
                     previousReps = last.reps
@@ -190,7 +213,9 @@ class ActiveWorkoutHolder @Inject constructor(
             sets = sets,
             allTimeMaxWeightKg = maxHistWeight,
             isWeighted = exercise.exerciseType == ExerciseType.WEIGHTED_BODYWEIGHT &&
-                (lastSets.firstOrNull()?.weightKg ?: 0f) > 0f
+                (lastSets.firstOrNull()?.weightKg ?: 0f) > 0f,
+            progressionHint = rec?.hintText,
+            progressionStatus = rec?.status
         )
     }
 
@@ -476,6 +501,8 @@ class ActiveWorkoutHolder @Inject constructor(
                             put("exerciseType", ex.exercise.exerciseType.name)
                             put("allTimeMaxWeightKg", ex.allTimeMaxWeightKg.toDouble())
                             put("isWeighted", ex.isWeighted)
+                            ex.progressionHint?.let { put("progressionHint", it) }
+                            ex.progressionStatus?.let { put("progressionStatus", it.name) }
                             put("sets", setsArr)
                         }
                     )
@@ -527,7 +554,10 @@ class ActiveWorkoutHolder @Inject constructor(
                         exercise = entity,
                         sets = sets,
                         allTimeMaxWeightKg = obj.optDouble("allTimeMaxWeightKg", 0.0).toFloat(),
-                        isWeighted = obj.optBoolean("isWeighted", false)
+                        isWeighted = obj.optBoolean("isWeighted", false),
+                        progressionHint = obj.optString("progressionHint", "").takeIf { it.isNotBlank() },
+                        progressionStatus = obj.optString("progressionStatus", "").takeIf { it.isNotBlank() }
+                            ?.let { runCatching { ProgressionStatus.valueOf(it) }.getOrNull() }
                     )
                 )
             }

@@ -36,6 +36,9 @@ fun SettingsScreen(
     val themeMode by viewModel.themeMode.collectAsState()
     val defaultRestSec by viewModel.defaultRestSeconds.collectAsState()
     val autoStartRest by viewModel.autoStartRestTimer.collectAsState()
+    val weeklyGoal by viewModel.weeklyGoal.collectAsState()
+    val reminderEnabled by viewModel.reminderEnabled.collectAsState()
+    val reminderHour by viewModel.reminderHour.collectAsState()
     val isHealthConnected by viewModel.isHealthConnected.collectAsState()
     val statusMsg by viewModel.statusMessage.collectAsState()
 
@@ -98,6 +101,71 @@ fun SettingsScreen(
                                 onClick = { viewModel.setThemeMode(mode) },
                                 label = { Text(mode.titleRu) }
                             )
+                        }
+                    }
+                }
+            }
+
+            // Weekly Goal & Smart Reminders
+            item {
+                SettingsCard(title = "Цель и напоминания") {
+                    Text(
+                        "Тренировок в неделю:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(2, 3, 4, 5, 6).forEach { goal ->
+                            FilterChip(
+                                selected = weeklyGoal == goal,
+                                onClick = { viewModel.setWeeklyGoal(goal) },
+                                label = { Text("$goal") }
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Умные напоминания", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(
+                                "Напоминает, если пора в зал по темпу недели. Молчит, когда цель закрыта.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = reminderEnabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                                viewModel.setReminderEnabled(enabled)
+                            }
+                        )
+                    }
+
+                    if (reminderEnabled) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Время напоминания:",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(10, 14, 18, 20).forEach { h ->
+                                FilterChip(
+                                    selected = reminderHour == h,
+                                    onClick = { viewModel.setReminderHour(h) },
+                                    label = { Text("$h:00") }
+                                )
+                            }
                         }
                     }
                 }

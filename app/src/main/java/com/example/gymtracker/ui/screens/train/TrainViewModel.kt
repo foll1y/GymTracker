@@ -3,12 +3,18 @@ package com.example.gymtracker.ui.screens.train
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gymtracker.data.local.ProgramDao
+import com.example.gymtracker.data.local.UserPreferences
 import com.example.gymtracker.data.local.WorkoutDao
 import com.example.gymtracker.data.model.ProgramDayWithExercises
 import com.example.gymtracker.domain.Formulas
 import com.example.gymtracker.ui.screens.workout.ActiveWorkoutHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
@@ -17,7 +23,8 @@ data class TrainUiState(
     val activeProgramTitle: String? = null,
     val days: List<ProgramDayWithExercises> = emptyList(),
     val recommendedDayId: Long? = null,
-    val weeklyWorkoutsCount: Int = 0,
+    val doneThisWeek: Int = 0,
+    val weeklyGoal: Int = 3,
     val currentStreak: Int = 0,
     val hasActiveWorkout: Boolean = false
 )
@@ -26,17 +33,24 @@ data class TrainUiState(
 class TrainViewModel @Inject constructor(
     workoutDao: WorkoutDao,
     programDao: ProgramDao,
+    userPreferences: UserPreferences,
     private val activeWorkoutHolder: ActiveWorkoutHolder
 ) : ViewModel() {
 
     val uiState: StateFlow<TrainUiState> = combine(
         workoutDao.getAllWorkouts(),
         programDao.getActiveProgram(),
-        activeWorkoutHolder.state
-    ) { workouts, activeProgram, activeState ->
-        val now = System.currentTimeMillis()
-        val weekMillis = TimeUnit.DAYS.toMillis(7)
-        val weeklyCount = workouts.count { now - it.workout.dateEpochMillis <= weekMillis }
+        activeWorkoutHolder.state,
+        userPreferences.weeklyGoal
+    ) { workouts, activeProgram, activeState, weeklyGoal ->
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now()
+        val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val doneThisWeek = workouts
+            .map { Instant.ofEpochMilli(it.workout.dateEpochMillis).atZone(zone).toLocalDate() }
+            .distinct()
+            .count { !it.isBefore(weekStart) && !it.isAfter(today) }
+
         val streak = Formulas.calculateStreak(workouts.map { TimeUnit.MILLISECONDS.toDays(it.workout.dateEpochMillis) })
 
         val sortedDays = activeProgram?.days?.sortedBy { it.day.orderIndex } ?: emptyList()
@@ -60,7 +74,8 @@ class TrainViewModel @Inject constructor(
             activeProgramTitle = activeProgram?.program?.title,
             days = sortedDays,
             recommendedDayId = recommendedDayId,
-            weeklyWorkoutsCount = weeklyCount,
+            doneThisWeek = doneThisWeek,
+            weeklyGoal = weeklyGoal,
             currentStreak = streak,
             hasActiveWorkout = activeState.isActive
         )
