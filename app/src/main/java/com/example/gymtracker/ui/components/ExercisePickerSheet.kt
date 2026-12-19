@@ -21,7 +21,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.gymtracker.data.local.ExerciseEntity
+import com.example.gymtracker.data.model.ExerciseType
 import com.example.gymtracker.data.model.MuscleGroup
+
+private enum class EquipmentCategory(val label: String) {
+    FREE_WEIGHTS("Свободные веса"),
+    MACHINES("Тренажёры"),
+    BODYWEIGHT("Свой вес");
+
+    fun matches(exercise: ExerciseEntity): Boolean {
+        val eq = exercise.equipment.trim().lowercase()
+        return when (this) {
+            FREE_WEIGHTS -> eq in setOf("штанга", "гантели", "гиря", "ez-гриф", "треп-гриф", "т-гриф")
+            MACHINES -> eq in setOf("тренажёр", "тренажер", "блок", "смит", "машина смита", "гравитрон")
+            BODYWEIGHT -> eq in setOf("свой вес", "собственный вес", "турник", "брусья", "диск", "ролик") ||
+                exercise.exerciseType != ExerciseType.WEIGHT_AND_REPS
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,13 +54,9 @@ fun ExercisePickerSheet(
 
     var query by remember { mutableStateOf("") }
     var selectedGroup by remember { mutableStateOf<MuscleGroup?>(null) }
-    var selectedEquipment by remember { mutableStateOf<String?>(null) }
+    var selectedEquipment by remember { mutableStateOf<EquipmentCategory?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var techniqueExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
-
-    val equipmentList = remember(exercises) {
-        exercises.map { it.equipment }.filter { it.isNotBlank() }.distinct().sorted()
-    }
 
     val cleanQuery = query.trim().lowercase()
     val isFiltering = cleanQuery.isNotEmpty() || selectedGroup != null || selectedEquipment != null
@@ -51,7 +64,7 @@ fun ExercisePickerSheet(
     val filtered = remember(exercises, cleanQuery, selectedGroup, selectedEquipment) {
         exercises.filter { ex ->
             val matchGroup = selectedGroup == null || ex.muscleGroup == selectedGroup
-            val matchEq = selectedEquipment == null || ex.equipment.equals(selectedEquipment, ignoreCase = true)
+            val matchEq = selectedEquipment == null || selectedEquipment!!.matches(ex)
             val matchQuery = cleanQuery.isEmpty() ||
                 ex.name.lowercase().contains(cleanQuery) ||
                 ex.nameEn.lowercase().contains(cleanQuery) ||
@@ -138,16 +151,17 @@ fun ExercisePickerSheet(
                 }
             }
 
-            if (equipmentList.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(equipmentList) { eq ->
-                        FilterChip(
-                            selected = selectedEquipment == eq,
-                            onClick = { selectedEquipment = if (selectedEquipment == eq) null else eq },
-                            label = { Text(eq, style = MaterialTheme.typography.labelMedium) }
-                        )
-                    }
+            Spacer(Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                EquipmentCategory.values().forEach { cat ->
+                    FilterChip(
+                        selected = selectedEquipment == cat,
+                        onClick = { selectedEquipment = if (selectedEquipment == cat) null else cat },
+                        label = { Text(cat.label, style = MaterialTheme.typography.labelMedium) }
+                    )
                 }
             }
 
