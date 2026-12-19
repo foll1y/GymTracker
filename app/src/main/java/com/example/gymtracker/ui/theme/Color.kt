@@ -2,30 +2,33 @@ package com.example.gymtracker.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val ExpressivePrimary = Color(0xFFFF6F00)
-val ExpressiveOnPrimary = Color(0xFFFFFFFF)
-val ExpressivePrimaryContainer = Color(0xFF3B1800)
-val ExpressiveOnPrimaryContainer = Color(0xFFFFDBC8)
+// Strict minimalist dark palette (deep charcoal + single calm electric blue accent)
+val DarkBg = Color(0xFF0B0D10)
+val DarkSurface = Color(0xFF0B0D10)
+val DarkSurfaceContainer = Color(0xFF12151B)
+val DarkSurfaceContainerHigh = Color(0xFF181C24)
+val DarkSurfaceContainerHighest = Color(0xFF222834)
+val DarkOutline = Color(0xFF2E3545)
+val DarkOnSurface = Color(0xFFECEFF4)
+val DarkOnSurfaceVariant = Color(0xFF98A1B3)
 
-val ExpressiveSecondary = Color(0xFFBB86FC)
-val ExpressiveOnSecondary = Color(0xFF240052)
-val ExpressiveSecondaryContainer = Color(0xFF36126E)
-val ExpressiveOnSecondaryContainer = Color(0xFFEEDBFF)
+val AccentBlue = Color(0xFF4E8EF7)
+val AccentBlueDarkContainer = Color(0xFF162844)
+val AccentBlueOnDarkContainer = Color(0xFFBED8FF)
 
-val ExpressiveTertiary = Color(0xFF00E5FF)
-val ExpressiveOnTertiary = Color(0xFF00363D)
+val SuccessGreen = Color(0xFF22C55E)
+val SuccessGreenContainer = Color(0xFF10301E)
+val DangerRed = Color(0xFFEF4444)
 
-val ExpressiveSuccess = Color(0xFF00E676)
-
-val ExpressiveBackground = Color(0xFF0D0F13)
-val ExpressiveOnBackground = Color(0xFFE3E5ED)
-val ExpressiveSurface = Color(0xFF0D0F13)
-val ExpressiveOnSurface = Color(0xFFE3E5ED)
-val ExpressiveSurfaceVariant = Color(0xFF181B22)
-val ExpressiveOnSurfaceVariant = Color(0xFFB0B4C1)
-
-val ExpressiveSurfaceContainer = Color(0xFF13161C)
-val ExpressiveSurfaceContainerHigh = Color(0xFF1C2028)
-val ExpressiveSurfaceContainerHighest = Color(0xFF262B36)
-
-val ExpressiveOutline = Color(0xFF343946)
+// Clean minimalist light palette
+val LightBg = Color(0xFFF6F7F9)
+val LightSurface = Color(0xFFFFFFFF)
+val LightSurfaceContainer = Color(0xFFFFFFFF)
+val LightSurfaceContainerHigh = Color(0xFFECEFF4)
+val LightSurfaceContainerHighest = Color(0xFFE2E6EE)
+val LightOutline = Color(0xFFCBD2DF)
+val LightOnSurface = Color(0xFF11141A)
+val LightOnSurfaceVariant = Color(0xFF5A6475)
+val AccentBlueLight = Color(0xFF2563EB)
+val AccentBlueLightContainer = Color(0xFFDBEAFE)
+val AccentBlueOnLightContainer = Color(0xFF1E3A8A)

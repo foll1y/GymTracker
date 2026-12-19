@@ -4,165 +4,199 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
-import com.example.gymtracker.ui.navigation.Screen
+import com.example.gymtracker.data.local.UserPreferences
+import com.example.gymtracker.service.RestTimerManager
+import com.example.gymtracker.ui.components.ActiveWorkoutMiniBar
+import com.example.gymtracker.ui.navigation.Routes
 import com.example.gymtracker.ui.screens.history.HistoryScreen
-import com.example.gymtracker.ui.screens.home.HomeScreen
+import com.example.gymtracker.ui.screens.history.WorkoutEditScreen
+import com.example.gymtracker.ui.screens.programs.DayEditorScreen
+import com.example.gymtracker.ui.screens.programs.LlmImportScreen
+import com.example.gymtracker.ui.screens.programs.ProgramEditorScreen
 import com.example.gymtracker.ui.screens.programs.ProgramsScreen
+import com.example.gymtracker.ui.screens.progress.ProgressScreen
 import com.example.gymtracker.ui.screens.settings.SettingsScreen
-import com.example.gymtracker.ui.screens.stats.StatsScreen
+import com.example.gymtracker.ui.screens.train.TrainScreen
+import com.example.gymtracker.ui.screens.workout.ActiveWorkoutHolder
 import com.example.gymtracker.ui.screens.workout.ActiveWorkoutScreen
 import com.example.gymtracker.ui.theme.GymTrackerTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.delay
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject lateinit var userPreferences: UserPreferences
+    @Inject lateinit var activeWorkoutHolder: ActiveWorkoutHolder
+    @Inject lateinit var restTimerManager: RestTimerManager
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent {
-            GymTrackerTheme {
-                val navController = rememberNavController()
-                val currentBackStack by navController.currentBackStackEntryAsState()
-                val currentRoute = currentBackStack?.destination?.route
 
-                val isWorkoutRoute = currentRoute?.startsWith(Screen.Workout.route) == true
+        setContent {
+            val themeMode by userPreferences.themeMode.collectAsState()
+            val activeWorkout by activeWorkoutHolder.state.collectAsState()
+            val restTimer by restTimerManager.state.collectAsState()
+
+            var elapsedSec by remember { mutableStateOf(0L) }
+            LaunchedEffect(activeWorkout.isActive, activeWorkout.startTimeEpochMillis) {
+                while (activeWorkout.isActive && activeWorkout.startTimeEpochMillis > 0L) {
+                    elapsedSec = ((System.currentTimeMillis() - activeWorkout.startTimeEpochMillis) / 1000L).coerceAtLeast(0L)
+                    delay(1000L)
+                }
+            }
+
+            GymTrackerTheme(themeMode = themeMode) {
+                val navController = rememberNavController()
+                val backStack by navController.currentBackStackEntryAsState()
+                val currentRoute = backStack?.destination?.route
+
+                val topLevelRoutes = setOf(Routes.TRAIN, Routes.HISTORY, Routes.PROGRESS)
+                val showBottomNav = currentRoute in topLevelRoutes
+                val showMiniBar = activeWorkout.isActive && currentRoute != Routes.WORKOUT
 
                 val navigateToTab: (String) -> Unit = { route ->
                     navController.navigate(route) {
-                        popUpTo(Screen.Home.route) {
-                            saveState = true
-                        }
+                        popUpTo(Routes.TRAIN) { saveState = true }
                         launchSingleTop = true
                         restoreState = true
                     }
                 }
 
                 Scaffold(
+                    containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
-                        if (!isWorkoutRoute) {
-                            NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                tonalElevation = 3.dp
-                            ) {
-                                NavigationBarItem(
-                                    icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                                    label = { Text(Screen.Home.titleRu) },
-                                    selected = currentRoute == Screen.Home.route,
-                                    onClick = { navigateToTab(Screen.Home.route) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                                        selectedTextColor = MaterialTheme.colorScheme.primary
-                                    )
+                        Column {
+                            if (showMiniBar) {
+                                ActiveWorkoutMiniBar(
+                                    title = activeWorkout.title,
+                                    elapsedSeconds = elapsedSec,
+                                    restRemainingSeconds = restTimer.remainingSeconds.takeIf { restTimer.isRunning },
+                                    onClick = {
+                                        navController.navigate(Routes.WORKOUT) { launchSingleTop = true }
+                                    }
                                 )
-                                NavigationBarItem(
-                                    icon = { Icon(Icons.Default.ListAlt, contentDescription = null) },
-                                    label = { Text(Screen.Programs.titleRu) },
-                                    selected = currentRoute == Screen.Programs.route,
-                                    onClick = { navigateToTab(Screen.Programs.route) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                                        selectedTextColor = MaterialTheme.colorScheme.primary
+                            }
+                            if (showBottomNav) {
+                                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                                    NavigationBarItem(
+                                        selected = currentRoute == Routes.TRAIN,
+                                        onClick = { navigateToTab(Routes.TRAIN) },
+                                        icon = { Icon(Icons.Default.FitnessCenter, contentDescription = null) },
+                                        label = { Text("Тренировка") }
                                     )
-                                )
-                                NavigationBarItem(
-                                    icon = { Icon(Icons.Default.History, contentDescription = null) },
-                                    label = { Text(Screen.History.titleRu) },
-                                    selected = currentRoute == Screen.History.route,
-                                    onClick = { navigateToTab(Screen.History.route) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                                        selectedTextColor = MaterialTheme.colorScheme.primary
+                                    NavigationBarItem(
+                                        selected = currentRoute == Routes.HISTORY,
+                                        onClick = { navigateToTab(Routes.HISTORY) },
+                                        icon = { Icon(Icons.Default.History, contentDescription = null) },
+                                        label = { Text("История") }
                                     )
-                                )
-                                NavigationBarItem(
-                                    icon = { Icon(Icons.Default.BarChart, contentDescription = null) },
-                                    label = { Text(Screen.Stats.titleRu) },
-                                    selected = currentRoute == Screen.Stats.route,
-                                    onClick = { navigateToTab(Screen.Stats.route) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                                        selectedTextColor = MaterialTheme.colorScheme.primary
+                                    NavigationBarItem(
+                                        selected = currentRoute == Routes.PROGRESS,
+                                        onClick = { navigateToTab(Routes.PROGRESS) },
+                                        icon = { Icon(Icons.Default.BarChart, contentDescription = null) },
+                                        label = { Text("Прогресс") }
                                     )
-                                )
-                                NavigationBarItem(
-                                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                                    label = { Text(Screen.Settings.titleRu) },
-                                    selected = currentRoute == Screen.Settings.route,
-                                    onClick = { navigateToTab(Screen.Settings.route) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                                        selectedTextColor = MaterialTheme.colorScheme.primary
-                                    )
-                                )
+                                }
                             }
                         }
                     }
                 ) { innerPadding ->
                     NavHost(
                         navController = navController,
-                        startDestination = Screen.Home.route,
+                        startDestination = Routes.TRAIN,
                         modifier = Modifier.padding(innerPadding)
                     ) {
-                        composable(Screen.Home.route) {
-                            HomeScreen(
-                                onStartWorkout = { navController.navigate(Screen.Workout.route) },
-                                onStartWorkoutDay = { dayId ->
-                                    navController.navigate("${Screen.Workout.route}?dayId=$dayId")
+                        composable(Routes.TRAIN) {
+                            TrainScreen(
+                                onOpenActiveWorkout = {
+                                    navController.navigate(Routes.WORKOUT) { launchSingleTop = true }
                                 },
-                                onOpenPrograms = { navigateToTab(Screen.Programs.route) }
+                                onOpenPrograms = { navController.navigate(Routes.PROGRAMS) },
+                                onOpenLlmImport = { navController.navigate(Routes.LLM_IMPORT) },
+                                onOpenSettings = { navController.navigate(Routes.SETTINGS) }
                             )
                         }
-                        composable(Screen.Programs.route) {
+                        composable(Routes.HISTORY) {
+                            HistoryScreen(
+                                onEditWorkout = { id -> navController.navigate(Routes.workoutEdit(id)) },
+                                onOpenSettings = { navController.navigate(Routes.SETTINGS) }
+                            )
+                        }
+                        composable(Routes.PROGRESS) {
+                            ProgressScreen(
+                                onOpenSettings = { navController.navigate(Routes.SETTINGS) }
+                            )
+                        }
+                        composable(Routes.WORKOUT) {
+                            ActiveWorkoutScreen(
+                                onMinimize = { navController.popBackStack() },
+                                onWorkoutClosed = { navController.popBackStack() }
+                            )
+                        }
+                        composable(Routes.PROGRAMS) {
                             ProgramsScreen(
-                                onStartWorkoutDay = { dayId ->
-                                    navController.navigate("${Screen.Workout.route}?dayId=$dayId")
+                                onBack = { navController.popBackStack() },
+                                onOpenProgramEditor = { id -> navController.navigate(Routes.programEditor(id)) },
+                                onOpenLlmImport = { navController.navigate(Routes.LLM_IMPORT) }
+                            )
+                        }
+                        composable(
+                            route = Routes.PROGRAM_EDITOR,
+                            arguments = listOf(navArgument("programId") { type = NavType.LongType })
+                        ) { entry ->
+                            val programId = entry.arguments?.getLong("programId") ?: return@composable
+                            ProgramEditorScreen(
+                                programId = programId,
+                                onBack = { navController.popBackStack() },
+                                onOpenDayEditor = { dayId -> navController.navigate(Routes.dayEditor(dayId)) }
+                            )
+                        }
+                        composable(
+                            route = Routes.DAY_EDITOR,
+                            arguments = listOf(navArgument("dayId") { type = NavType.LongType })
+                        ) { entry ->
+                            val dayId = entry.arguments?.getLong("dayId") ?: return@composable
+                            DayEditorScreen(
+                                dayId = dayId,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                        composable(Routes.LLM_IMPORT) {
+                            LlmImportScreen(
+                                onBack = { navController.popBackStack() },
+                                onImported = { newId ->
+                                    navController.popBackStack()
+                                    navController.navigate(Routes.programEditor(newId))
                                 }
                             )
                         }
                         composable(
-                            route = "${Screen.Workout.route}?dayId={dayId}",
-                            arguments = listOf(
-                                navArgument("dayId") {
-                                    type = NavType.LongType
-                                    defaultValue = 0L
-                                }
-                            )
-                        ) { backStackEntry ->
-                            val dayId = backStackEntry.arguments?.getLong("dayId")
-                            ActiveWorkoutScreen(
-                                onWorkoutFinished = { navController.popBackStack() },
-                                dayId = if (dayId != null && dayId > 0) dayId else null
+                            route = Routes.WORKOUT_EDIT,
+                            arguments = listOf(navArgument("workoutId") { type = NavType.LongType })
+                        ) { entry ->
+                            val workoutId = entry.arguments?.getLong("workoutId") ?: return@composable
+                            WorkoutEditScreen(
+                                workoutId = workoutId,
+                                onBack = { navController.popBackStack() }
                             )
                         }
-                        composable(Screen.Workout.route) {
-                            ActiveWorkoutScreen(
-                                onWorkoutFinished = { navController.popBackStack() },
-                                dayId = null
-                            )
-                        }
-                        composable(Screen.History.route) {
-                            HistoryScreen()
-                        }
-                        composable(Screen.Stats.route) {
-                            StatsScreen()
-                        }
-                        composable(Screen.Settings.route) {
-                            SettingsScreen()
+                        composable(Routes.SETTINGS) {
+                            SettingsScreen(onBack = { navController.popBackStack() })
                         }
                     }
                 }

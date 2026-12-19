@@ -1,41 +1,74 @@
 package com.example.gymtracker.ui.theme
 
 import android.app.Activity
-import androidx.compose.material3.*
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.example.gymtracker.data.model.ThemeMode
 
-private val ExpressiveDarkColorScheme = darkColorScheme(
-    primary = ExpressivePrimary,
-    onPrimary = ExpressiveOnPrimary,
-    primaryContainer = ExpressivePrimaryContainer,
-    onPrimaryContainer = ExpressiveOnPrimaryContainer,
-    secondary = ExpressiveSecondary,
-    onSecondary = ExpressiveOnSecondary,
-    secondaryContainer = ExpressiveSecondaryContainer,
-    onSecondaryContainer = ExpressiveOnSecondaryContainer,
-    tertiary = ExpressiveTertiary,
-    onTertiary = ExpressiveOnTertiary,
-    background = ExpressiveBackground,
-    onBackground = ExpressiveOnBackground,
-    surface = ExpressiveSurface,
-    onSurface = ExpressiveOnSurface,
-    surfaceVariant = ExpressiveSurfaceVariant,
-    onSurfaceVariant = ExpressiveOnSurfaceVariant,
-    surfaceContainer = ExpressiveSurfaceContainer,
-    surfaceContainerHigh = ExpressiveSurfaceContainerHigh,
-    surfaceContainerHighest = ExpressiveSurfaceContainerHighest,
-    outline = ExpressiveOutline
+private val DarkScheme = darkColorScheme(
+    primary = AccentBlue,
+    onPrimary = Color.White,
+    primaryContainer = AccentBlueDarkContainer,
+    onPrimaryContainer = AccentBlueOnDarkContainer,
+    secondary = SuccessGreen,
+    onSecondary = Color.White,
+    secondaryContainer = SuccessGreenContainer,
+    onSecondaryContainer = Color(0xFFBBF7D0),
+    error = DangerRed,
+    onError = Color.White,
+    background = DarkBg,
+    onBackground = DarkOnSurface,
+    surface = DarkSurface,
+    onSurface = DarkOnSurface,
+    surfaceVariant = DarkSurfaceContainerHigh,
+    onSurfaceVariant = DarkOnSurfaceVariant,
+    surfaceContainer = DarkSurfaceContainer,
+    surfaceContainerHigh = DarkSurfaceContainerHigh,
+    surfaceContainerHighest = DarkSurfaceContainerHighest,
+    outline = DarkOutline
+)
+
+private val LightScheme = lightColorScheme(
+    primary = AccentBlueLight,
+    onPrimary = Color.White,
+    primaryContainer = AccentBlueLightContainer,
+    onPrimaryContainer = AccentBlueOnLightContainer,
+    secondary = SuccessGreen,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFDCFCE7),
+    onSecondaryContainer = Color(0xFF14532D),
+    error = DangerRed,
+    onError = Color.White,
+    background = LightBg,
+    onBackground = LightOnSurface,
+    surface = LightSurface,
+    onSurface = LightOnSurface,
+    surfaceVariant = LightSurfaceContainerHigh,
+    onSurfaceVariant = LightOnSurfaceVariant,
+    surfaceContainer = LightSurfaceContainer,
+    surfaceContainerHigh = LightSurfaceContainerHigh,
+    surfaceContainerHighest = LightSurfaceContainerHighest,
+    outline = LightOutline
 )
 
 @Composable
 fun GymTrackerTheme(
-    darkTheme: Boolean = true,
+    themeMode: ThemeMode = ThemeMode.DARK,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = ExpressiveDarkColorScheme
+    val useDark = when (themeMode) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
+    val colors = if (useDark) DarkScheme else LightScheme
     val view = LocalView.current
 
     if (!view.isInEditMode) {
@@ -44,17 +77,16 @@ fun GymTrackerTheme(
             if (window != null) {
                 window.statusBarColor = android.graphics.Color.TRANSPARENT
                 window.navigationBarColor = android.graphics.Color.TRANSPARENT
-
-                val insetsController = WindowCompat.getInsetsController(window, view)
-                insetsController.isAppearanceLightStatusBars = false
-                insetsController.isAppearanceLightNavigationBars = false
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !useDark
+                controller.isAppearanceLightNavigationBars = !useDark
             }
         }
     }
 
     MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
+        colorScheme = colors,
+        typography = AppTypography,
         content = content
     )
 }

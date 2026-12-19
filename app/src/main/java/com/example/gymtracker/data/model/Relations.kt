@@ -2,9 +2,9 @@ package com.example.gymtracker.data.model
 
 import androidx.room.Embedded
 import androidx.room.Relation
-import com.example.gymtracker.data.local.entity.*
+import com.example.gymtracker.data.local.*
 
-data class WorkoutExerciseWithDetails(
+data class WorkoutExerciseWithSets(
     @Embedded val workoutExercise: WorkoutExerciseEntity,
     @Relation(
         parentColumn = "exerciseId",
@@ -25,7 +25,7 @@ data class WorkoutWithDetails(
         parentColumn = "id",
         entityColumn = "workoutId"
     )
-    val exercises: List<WorkoutExerciseWithDetails>
+    val exercises: List<WorkoutExerciseWithSets>
 )
 
 data class ProgramDayExerciseWithExercise(
