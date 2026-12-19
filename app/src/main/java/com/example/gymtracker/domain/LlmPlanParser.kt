@@ -99,19 +99,22 @@ object LlmPlanParser {
                 .trim()
             if (line.isEmpty()) continue
 
-            Regex("^(?:программа|название программы|план|program|title)\\s*:\\s*(.+)$", RegexOption.IGNORE_CASE)
-                .find(line)?.let {
-                    title = it.groupValues[1].trim().trim('"', '«', '»', '*')
-                    continue
-                }
+            val titleMatch = Regex("^(?:программа|название программы|план|program|title)\\s*:\\s*(.+)$", RegexOption.IGNORE_CASE)
+                .find(line)
+            if (titleMatch != null) {
+                title = titleMatch.groupValues[1].trim().trim('"', '«', '»', '*')
+                continue
+            }
 
-            Regex("^(?:описание|цель|сплит|description|goal)\\s*:\\s*(.+)$", RegexOption.IGNORE_CASE)
-                .find(line)?.let {
-                    description = it.groupValues[1].trim().trim('"', '«', '»', '*')
-                    continue
-                }
+            val descMatch = Regex("^(?:описание|цель|сплит|description|goal)\\s*:\\s*(.+)$", RegexOption.IGNORE_CASE)
+                .find(line)
+            if (descMatch != null) {
+                description = descMatch.groupValues[1].trim().trim('"', '«', '»', '*')
+                continue
+            }
 
-            extractDayHeader(line)?.let { dayName ->
+            val dayName = extractDayHeader(line)
+            if (dayName != null) {
                 flushDay()
                 currentDayName = dayName
                 continue
