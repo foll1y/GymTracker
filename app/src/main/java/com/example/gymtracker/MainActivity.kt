@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
@@ -48,9 +49,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
-            val themeMode by userPreferences.themeMode.collectAsState()
-            val activeWorkout by activeWorkoutHolder.state.collectAsState()
-            val restTimer by restTimerManager.state.collectAsState()
+            val themeMode by userPreferences.themeMode.collectAsStateWithLifecycle()
+            val activeWorkout by activeWorkoutHolder.state.collectAsStateWithLifecycle()
+            val restTimer by restTimerManager.state.collectAsStateWithLifecycle()
 
             var elapsedSec by remember { mutableStateOf(0L) }
             LaunchedEffect(activeWorkout.isActive, activeWorkout.startTimeEpochMillis) {

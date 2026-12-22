@@ -1,17 +1,20 @@
 package com.example.gymtracker.ui.screens.workout
 
+import android.util.Log
+import androidx.room.withTransaction
 import com.example.gymtracker.data.health.HealthConnectManager
 import com.example.gymtracker.data.local.*
 import com.example.gymtracker.data.model.ExerciseType
-import com.example.gymtracker.data.model.MuscleGroup
+import com.example.gymtracker.domain.DraftExercisePayload
+import com.example.gymtracker.domain.DraftSetPayload
+import com.example.gymtracker.domain.DraftWorkoutPayload
 import com.example.gymtracker.domain.Formulas
 import com.example.gymtracker.domain.ProgressionEngine
 import com.example.gymtracker.domain.ProgressionStatus
+import com.example.gymtracker.domain.WorkoutDraftSerializer
 import com.example.gymtracker.service.RestTimerManager
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -46,7 +49,8 @@ data class ActiveWorkoutState(
     val startTimeEpochMillis: Long = 0L,
     val note: String = "",
     val exercises: List<ActiveExercise> = emptyList(),
-    val isSaving: Boolean = false
+    val isSaving: Boolean = false,
+    val saveError: String? = null
 ) {
     val completedSetsCount: Int
         get() = exercises.sumOf { ex -> ex.sets.count { it.isCompleted && it.hasInput } }
@@ -64,6 +68,8 @@ data class ActiveWorkoutState(
 
 @Singleton
 class ActiveWorkoutHolder @Inject constructor(
+    private val database: AppDatabase,
+    private val catalogSeeder: ExerciseCatalogSeeder,
     private val exerciseDao: ExerciseDao,
     private val workoutDao: WorkoutDao,
     private val programDao: ProgramDao,
@@ -382,6 +388,10 @@ class ActiveWorkoutHolder @Inject constructor(
         scheduleDraftSave()
     }
 
+    fun clearSaveError() {
+        _state.update { it.copy(saveError = null) }
+    }
+
     fun discardWorkout() {
         draftSaveJob?.cancel()
         restTimerManager.stop()
@@ -391,7 +401,7 @@ class ActiveWorkoutHolder @Inject constructor(
 
     fun finishWorkout(includeUncheckedFilled: Boolean, onFinished: () -> Unit) {
         if (!savingLock.compareAndSet(false, true)) return
-        _state.update { it.copy(isSaving = true) }
+        _state.update { it.copy(isSaving = true, saveError = null) }
 
         scope.launch {
             try {
@@ -402,45 +412,49 @@ class ActiveWorkoutHolder @Inject constructor(
 
                 val health = healthConnectManager.fetchWorkoutHealthData(startEpoch, endEpoch)
 
-                val workoutId = workoutDao.insertWorkout(
-                    WorkoutEntity(
-                        title = snapshot.title.trim(),
-                        dateEpochMillis = endEpoch,
-                        durationMinutes = durationMin,
-                        note = snapshot.note.trim(),
-                        startTimeEpochMillis = startEpoch,
-                        endTimeEpochMillis = endEpoch,
-                        avgHeartRate = health.avgHeartRate,
-                        maxHeartRate = health.maxHeartRate,
-                        activeCalories = health.activeCalories
+                database.withTransaction {
+                    val workoutId = workoutDao.insertWorkout(
+                        WorkoutEntity(
+                            title = snapshot.title.trim(),
+                            dateEpochMillis = endEpoch,
+                            durationMinutes = durationMin,
+                            note = snapshot.note.trim(),
+                            startTimeEpochMillis = startEpoch,
+                            endTimeEpochMillis = endEpoch,
+                            avgHeartRate = health.avgHeartRate,
+                            maxHeartRate = health.maxHeartRate,
+                            activeCalories = health.activeCalories,
+                            programDayId = snapshot.dayId
+                        )
                     )
-                )
 
-                var exOrder = 0
-                snapshot.exercises.forEach { exItem ->
-                    val setsToSave = exItem.sets.filter { s ->
-                        s.hasInput && (s.isCompleted || includeUncheckedFilled)
-                    }
-                    if (setsToSave.isNotEmpty()) {
-                        val weId = workoutDao.insertWorkoutExercise(
-                            WorkoutExerciseEntity(
-                                workoutId = workoutId,
-                                exerciseId = exItem.exercise.id,
-                                orderIndex = exOrder++
-                            )
-                        )
-                        workoutDao.insertSets(
-                            setsToSave.mapIndexed { idx, s ->
-                                SetEntryEntity(
-                                    workoutExerciseId = weId,
-                                    weightKg = s.weight.toFloatOrNull() ?: 0f,
-                                    reps = s.reps.toIntOrNull() ?: 0,
-                                    orderIndex = idx,
-                                    isCompleted = true
+                    var exOrder = 0
+                    snapshot.exercises.forEach { exItem ->
+                        val setsToSave = exItem.sets.filter { s ->
+                            s.hasInput && (s.isCompleted || includeUncheckedFilled)
+                        }
+                        if (setsToSave.isNotEmpty()) {
+                            val persistedExercise = resolveOrInsertExercise(exItem.exercise)
+                            val weId = workoutDao.insertWorkoutExercise(
+                                WorkoutExerciseEntity(
+                                    workoutId = workoutId,
+                                    exerciseId = persistedExercise.id,
+                                    orderIndex = exOrder++
                                 )
-                            }
-                        )
-                        exerciseDao.markUsed(exItem.exercise.id, endEpoch)
+                            )
+                            workoutDao.insertSets(
+                                setsToSave.mapIndexed { idx, s ->
+                                    SetEntryEntity(
+                                        workoutExerciseId = weId,
+                                        weightKg = s.weight.toFloatOrNull() ?: 0f,
+                                        reps = s.reps.toIntOrNull() ?: 0,
+                                        orderIndex = idx,
+                                        isCompleted = true
+                                    )
+                                }
+                            )
+                            exerciseDao.markUsed(persistedExercise.id, endEpoch)
+                        }
                     }
                 }
 
@@ -453,11 +467,27 @@ class ActiveWorkoutHolder @Inject constructor(
                     savingLock.set(false)
                     onFinished()
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.e("ActiveWorkoutHolder", "Failed to save workout", e)
                 savingLock.set(false)
-                _state.update { it.copy(isSaving = false) }
+                _state.update {
+                    it.copy(
+                        isSaving = false,
+                        saveError = "Не удалось сохранить тренировку: ${e.localizedMessage ?: "ошибка базы данных"}"
+                    )
+                }
             }
         }
+    }
+
+    private suspend fun resolveOrInsertExercise(candidate: ExerciseEntity): ExerciseEntity {
+        if (candidate.id > 0L) {
+            exerciseDao.getById(candidate.id)?.let { return it }
+        }
+        exerciseDao.getByNameIgnoreCase(candidate.name)?.let { return it }
+        val toInsert = candidate.copy(id = 0L, isCustom = true)
+        val newId = exerciseDao.insert(toInsert)
+        return toInsert.copy(id = newId)
     }
 
     private fun scheduleDraftSave() {
@@ -474,102 +504,80 @@ class ActiveWorkoutHolder @Inject constructor(
             return
         }
         runCatching {
-            val root = JSONObject().apply {
-                s.dayId?.let { put("dayId", it) }
-                put("title", s.title)
-                put("startTimeEpochMillis", s.startTimeEpochMillis)
-                put("note", s.note)
-                val exArr = JSONArray()
-                s.exercises.forEach { ex ->
-                    val setsArr = JSONArray()
-                    ex.sets.forEach { set ->
-                        setsArr.put(
-                            JSONObject().apply {
-                                put("weight", set.weight)
-                                put("reps", set.reps)
-                                put("isCompleted", set.isCompleted)
-                                set.previousWeightKg?.let { put("prevW", it.toDouble()) }
-                                set.previousReps?.let { put("prevR", it) }
-                            }
-                        )
-                    }
-                    exArr.put(
-                        JSONObject().apply {
-                            put("exerciseId", ex.exercise.id)
-                            put("exerciseName", ex.exercise.name)
-                            put("muscleGroup", ex.exercise.muscleGroup.name)
-                            put("exerciseType", ex.exercise.exerciseType.name)
-                            put("allTimeMaxWeightKg", ex.allTimeMaxWeightKg.toDouble())
-                            put("isWeighted", ex.isWeighted)
-                            ex.progressionHint?.let { put("progressionHint", it) }
-                            ex.progressionStatus?.let { put("progressionStatus", it.name) }
-                            put("sets", setsArr)
+            val payload = DraftWorkoutPayload(
+                dayId = s.dayId,
+                title = s.title,
+                startTimeEpochMillis = s.startTimeEpochMillis,
+                note = s.note,
+                exercises = s.exercises.map { ex ->
+                    DraftExercisePayload(
+                        exerciseId = ex.exercise.id,
+                        exerciseName = ex.exercise.name,
+                        muscleGroup = ex.exercise.muscleGroup,
+                        exerciseType = ex.exercise.exerciseType,
+                        allTimeMaxWeightKg = ex.allTimeMaxWeightKg,
+                        isWeighted = ex.isWeighted,
+                        progressionHint = ex.progressionHint,
+                        progressionStatus = ex.progressionStatus,
+                        sets = ex.sets.map { set ->
+                            DraftSetPayload(
+                                weight = set.weight,
+                                reps = set.reps,
+                                isCompleted = set.isCompleted,
+                                previousWeightKg = set.previousWeightKg,
+                                previousReps = set.previousReps
+                            )
                         }
                     )
                 }
-                put("exercises", exArr)
-            }
-            userPreferences.saveWorkoutDraft(root.toString())
+            )
+            userPreferences.saveWorkoutDraft(WorkoutDraftSerializer.serialize(payload))
         }
     }
 
     private suspend fun restoreDraftIfPresent() {
         val raw = userPreferences.loadWorkoutDraft() ?: return
         runCatching {
-            val root = JSONObject(raw)
-            val dayId = if (root.has("dayId") && !root.isNull("dayId")) root.getLong("dayId") else null
-            val title = root.optString("title", "Тренировка")
-            val startTime = root.optLong("startTimeEpochMillis", System.currentTimeMillis())
-            val note = root.optString("note", "")
-            val exArr = root.optJSONArray("exercises") ?: JSONArray()
-            val exercises = mutableListOf<ActiveExercise>()
-
-            for (i in 0 until exArr.length()) {
-                val obj = exArr.getJSONObject(i)
-                val exId = obj.getLong("exerciseId")
-                val entity = exerciseDao.getById(exId) ?: ExerciseEntity(
-                    id = exId,
-                    name = obj.optString("exerciseName", "Упражнение"),
-                    muscleGroup = runCatching { MuscleGroup.valueOf(obj.optString("muscleGroup", "CHEST")) }
-                        .getOrDefault(MuscleGroup.CHEST),
-                    exerciseType = runCatching { ExerciseType.valueOf(obj.optString("exerciseType", "WEIGHT_AND_REPS")) }
-                        .getOrDefault(ExerciseType.WEIGHT_AND_REPS)
+            catalogSeeder.seedIfEmpty()
+            val payload = WorkoutDraftSerializer.deserialize(raw) ?: return
+            val exercises = payload.exercises.map { ex ->
+                val entity = resolveOrInsertExercise(
+                    ExerciseEntity(
+                        id = ex.exerciseId,
+                        name = ex.exerciseName,
+                        muscleGroup = ex.muscleGroup,
+                        exerciseType = ex.exerciseType,
+                        isCustom = true
+                    )
                 )
-                val setsArr = obj.optJSONArray("sets") ?: JSONArray()
-                val sets = mutableListOf<ActiveSet>()
-                for (j in 0 until setsArr.length()) {
-                    val sObj = setsArr.getJSONObject(j)
-                    sets.add(
+                ActiveExercise(
+                    exercise = entity,
+                    sets = ex.sets.map { s ->
                         ActiveSet(
-                            weight = sObj.optString("weight", ""),
-                            reps = sObj.optString("reps", ""),
-                            isCompleted = sObj.optBoolean("isCompleted", false),
-                            previousWeightKg = if (sObj.has("prevW")) sObj.getDouble("prevW").toFloat() else null,
-                            previousReps = if (sObj.has("prevR")) sObj.getInt("prevR") else null
+                            weight = s.weight,
+                            reps = s.reps,
+                            isCompleted = s.isCompleted,
+                            previousWeightKg = s.previousWeightKg,
+                            previousReps = s.previousReps
                         )
-                    )
-                }
-                exercises.add(
-                    ActiveExercise(
-                        exercise = entity,
-                        sets = sets,
-                        allTimeMaxWeightKg = obj.optDouble("allTimeMaxWeightKg", 0.0).toFloat(),
-                        isWeighted = obj.optBoolean("isWeighted", false),
-                        progressionHint = obj.optString("progressionHint", "").takeIf { it.isNotBlank() },
-                        progressionStatus = obj.optString("progressionStatus", "").takeIf { it.isNotBlank() }
-                            ?.let { runCatching { ProgressionStatus.valueOf(it) }.getOrNull() }
-                    )
+                    },
+                    allTimeMaxWeightKg = ex.allTimeMaxWeightKg,
+                    isWeighted = ex.isWeighted,
+                    progressionHint = ex.progressionHint,
+                    progressionStatus = ex.progressionStatus
                 )
             }
 
             _state.value = ActiveWorkoutState(
                 isActive = true,
-                dayId = dayId,
-                title = title,
-                startTimeEpochMillis = startTime,
-                note = note,
+                dayId = payload.dayId,
+                title = payload.title,
+                startTimeEpochMillis = payload.startTimeEpochMillis,
+                note = payload.note,
                 exercises = exercises
             )
+        }.onFailure { e ->
+            Log.e("ActiveWorkoutHolder", "Failed to restore workout draft", e)
         }
     }
 }

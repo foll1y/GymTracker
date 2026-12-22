@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -25,7 +26,7 @@ fun ProgramEditorScreen(
     viewModel: ProgramsViewModel = hiltViewModel()
 ) {
     val programWithDays by remember(programId) { viewModel.observeProgram(programId) }
-        .collectAsState(initial = null)
+        .collectAsStateWithLifecycle(initialValue = null)
 
     var title by remember(programWithDays?.program?.id) {
         mutableStateOf(programWithDays?.program?.title ?: "")
@@ -146,12 +147,12 @@ fun ProgramEditorScreen(
                             )
                         }
                         if (idx > 0) {
-                            IconButton(onClick = { viewModel.swapDays(dayWithEx.day, days[idx - 1].day) }) {
+                            IconButton(onClick = { viewModel.swapDays(days.map { it.day }, idx, idx - 1) }) {
                                 Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Вверх")
                             }
                         }
                         if (idx < days.lastIndex) {
-                            IconButton(onClick = { viewModel.swapDays(dayWithEx.day, days[idx + 1].day) }) {
+                            IconButton(onClick = { viewModel.swapDays(days.map { it.day }, idx, idx + 1) }) {
                                 Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Вниз")
                             }
                         }
@@ -183,7 +184,7 @@ fun ProgramEditorScreen(
                 Button(
                     onClick = {
                         if (dayName.isNotBlank()) {
-                            viewModel.addDay(programId, dayName, days.size) { newDayId ->
+                            viewModel.addDay(programId, dayName) { newDayId ->
                                 showAddDayDialog = false
                                 onOpenDayEditor(newDayId)
                             }

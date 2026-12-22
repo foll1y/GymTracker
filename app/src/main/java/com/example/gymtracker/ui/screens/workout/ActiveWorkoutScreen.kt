@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.gymtracker.data.local.ExerciseEntity
 import com.example.gymtracker.data.model.ExerciseType
 import com.example.gymtracker.domain.Formulas
@@ -49,11 +50,20 @@ fun ActiveWorkoutScreen(
     onWorkoutClosed: () -> Unit,
     viewModel: ActiveWorkoutViewModel = hiltViewModel()
 ) {
-    val state by viewModel.state.collectAsState()
-    val restTimer by viewModel.restTimer.collectAsState()
-    val defaultRestSec by viewModel.defaultRestSeconds.collectAsState()
-    val allExercises by viewModel.allExercises.collectAsState(initial = emptyList())
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val restTimer by viewModel.restTimer.collectAsStateWithLifecycle()
+    val defaultRestSec by viewModel.defaultRestSeconds.collectAsStateWithLifecycle()
+    val allExercises by viewModel.allExercises.collectAsStateWithLifecycle(initialValue = emptyList())
     val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(state.saveError) {
+        val err = state.saveError
+        if (err != null) {
+            snackbarHostState.showSnackbar(err)
+            viewModel.holder.clearSaveError()
+        }
+    }
 
     var elapsedSeconds by remember { mutableStateOf(0L) }
     LaunchedEffect(state.startTimeEpochMillis, state.isActive) {
@@ -77,10 +87,11 @@ fun ActiveWorkoutScreen(
 
     val progressHistory by remember(progressExercise) {
         progressExercise?.let { viewModel.getExerciseHistory(it.id) } ?: flowOf(emptyList())
-    }.collectAsState(initial = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(

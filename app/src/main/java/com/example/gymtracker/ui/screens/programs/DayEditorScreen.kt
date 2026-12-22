@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.gymtracker.data.model.ProgramDayExerciseWithExercise
 import com.example.gymtracker.domain.Formulas
 import com.example.gymtracker.ui.components.ExercisePickerSheet
@@ -28,8 +29,8 @@ fun DayEditorScreen(
     viewModel: ProgramsViewModel = hiltViewModel()
 ) {
     val dayWithExercises by remember(dayId) { viewModel.observeDay(dayId) }
-        .collectAsState(initial = null)
-    val allExercises by viewModel.allExercises.collectAsState()
+        .collectAsStateWithLifecycle(initialValue = null)
+    val allExercises by viewModel.allExercises.collectAsStateWithLifecycle()
 
     var dayName by remember(dayWithExercises?.day?.id) {
         mutableStateOf(dayWithExercises?.day?.name ?: "")
@@ -120,12 +121,12 @@ fun DayEditorScreen(
                             )
                         }
                         if (idx > 0) {
-                            IconButton(onClick = { viewModel.swapPlanExercises(pe, sortedExercises[idx - 1].planExercise) }) {
+                            IconButton(onClick = { viewModel.swapPlanExercises(sortedExercises.map { it.planExercise }, idx, idx - 1) }) {
                                 Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Вверх")
                             }
                         }
                         if (idx < sortedExercises.lastIndex) {
-                            IconButton(onClick = { viewModel.swapPlanExercises(pe, sortedExercises[idx + 1].planExercise) }) {
+                            IconButton(onClick = { viewModel.swapPlanExercises(sortedExercises.map { it.planExercise }, idx, idx + 1) }) {
                                 Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Вниз")
                             }
                         }
@@ -155,12 +156,12 @@ fun DayEditorScreen(
         ExercisePickerSheet(
             exercises = allExercises,
             onSelect = { ex ->
-                viewModel.addExerciseToDay(dayId, ex, sortedExercises.size)
+                viewModel.addExerciseToDay(dayId, ex)
                 showPicker = false
             },
             onToggleFavorite = { viewModel.toggleFavorite(it) },
             onCreateCustom = { name, group ->
-                viewModel.createAndAddCustomExerciseToDay(dayId, name, group, sortedExercises.size)
+                viewModel.createAndAddCustomExerciseToDay(dayId, name, group)
                 showPicker = false
             },
             onDismiss = { showPicker = false }

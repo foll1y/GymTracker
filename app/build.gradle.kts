@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.gymtracker"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "3.1.0"
+        versionCode = 6
+        versionName = "3.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -37,7 +37,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             val hasSigning = !System.getenv("SIGNING_KEYSTORE_PATH").isNullOrBlank()
             if (hasSigning) {
                 signingConfig = signingConfigs.getByName("release")
@@ -68,6 +69,12 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+}
+
+kapt {
+    arguments {
+        arg("room.schemaLocation", "$projectDir/schemas")
     }
 }
 

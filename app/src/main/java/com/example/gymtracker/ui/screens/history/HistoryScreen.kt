@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.gymtracker.data.local.ExerciseEntity
 import com.example.gymtracker.data.local.WorkoutEntity
 import com.example.gymtracker.data.model.WorkoutWithDetails
@@ -32,14 +33,14 @@ fun HistoryScreen(
     onOpenSettings: () -> Unit,
     viewModel: HistoryViewModel = hiltViewModel()
 ) {
-    val workouts by viewModel.workouts.collectAsState()
+    val workouts by viewModel.workouts.collectAsStateWithLifecycle()
     val dateFormat = remember { SimpleDateFormat("d MMMM yyyy, HH:mm", Locale("ru")) }
 
     var pendingDelete by remember { mutableStateOf<WorkoutEntity?>(null) }
     var progressExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
     val progressHistory by remember(progressExercise) {
         progressExercise?.let { viewModel.getExerciseHistory(it.id) } ?: flowOf(emptyList())
-    }.collectAsState(initial = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,

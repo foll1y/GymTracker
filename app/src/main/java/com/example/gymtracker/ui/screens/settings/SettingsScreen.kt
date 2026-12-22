@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.gymtracker.data.model.ThemeMode
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -33,14 +34,14 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
-    val themeMode by viewModel.themeMode.collectAsState()
-    val defaultRestSec by viewModel.defaultRestSeconds.collectAsState()
-    val autoStartRest by viewModel.autoStartRestTimer.collectAsState()
-    val weeklyGoal by viewModel.weeklyGoal.collectAsState()
-    val reminderEnabled by viewModel.reminderEnabled.collectAsState()
-    val reminderHour by viewModel.reminderHour.collectAsState()
-    val isHealthConnected by viewModel.isHealthConnected.collectAsState()
-    val statusMsg by viewModel.statusMessage.collectAsState()
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val defaultRestSec by viewModel.defaultRestSeconds.collectAsStateWithLifecycle()
+    val autoStartRest by viewModel.autoStartRestTimer.collectAsStateWithLifecycle()
+    val weeklyGoal by viewModel.weeklyGoal.collectAsStateWithLifecycle()
+    val reminderEnabled by viewModel.reminderEnabled.collectAsStateWithLifecycle()
+    val reminderHour by viewModel.reminderHour.collectAsStateWithLifecycle()
+    val isHealthConnected by viewModel.isHealthConnected.collectAsStateWithLifecycle()
+    val statusMsg by viewModel.statusMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(statusMsg) {

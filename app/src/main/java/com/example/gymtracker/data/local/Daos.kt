@@ -12,6 +12,17 @@ data class RawHistoryEntry(
     val reps: Int
 )
 
+data class WorkoutDateRow(
+    val id: Long,
+    val dateEpochMillis: Long,
+    val programDayId: Long?
+)
+
+data class WorkoutExerciseLink(
+    val workoutId: Long,
+    val exerciseId: Long
+)
+
 @Dao
 interface ExerciseDao {
     @Query("SELECT * FROM exercises ORDER BY isFavorite DESC, lastUsedAt DESC, name ASC")
@@ -22,6 +33,9 @@ interface ExerciseDao {
 
     @Query("SELECT * FROM exercises WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): ExerciseEntity?
+
+    @Query("SELECT * FROM exercises WHERE LOWER(TRIM(name)) = LOWER(TRIM(:name)) LIMIT 1")
+    suspend fun getByNameIgnoreCase(name: String): ExerciseEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(exercise: ExerciseEntity): Long
@@ -63,6 +77,12 @@ interface WorkoutDao {
 
     @Insert
     suspend fun insertSets(sets: List<SetEntryEntity>)
+
+    @Query("SELECT id, dateEpochMillis, programDayId FROM workouts ORDER BY dateEpochMillis DESC")
+    suspend fun getWorkoutDateRows(): List<WorkoutDateRow>
+
+    @Query("SELECT workoutId, exerciseId FROM workout_exercises WHERE workoutId IN (:workoutIds)")
+    suspend fun getExerciseLinksForWorkouts(workoutIds: List<Long>): List<WorkoutExerciseLink>
 
     @Query("UPDATE workouts SET note = :note WHERE id = :workoutId")
     suspend fun updateWorkoutNote(workoutId: Long, note: String)
@@ -161,6 +181,12 @@ interface ProgramDao {
 
     @Query("DELETE FROM program_day_exercises WHERE id = :id")
     suspend fun deleteProgramDayExerciseById(id: Long)
+
+    @Query("SELECT COALESCE(MAX(orderIndex), -1) FROM program_days WHERE programId = :programId")
+    suspend fun getMaxDayOrderIndex(programId: Long): Int
+
+    @Query("SELECT COALESCE(MAX(orderIndex), -1) FROM program_day_exercises WHERE dayId = :dayId")
+    suspend fun getMaxPlanExerciseOrderIndex(dayId: Long): Int
 
     @Query("UPDATE program_day_exercises SET orderIndex = :orderIndex WHERE id = :id")
     suspend fun updatePlanExerciseOrder(id: Long, orderIndex: Int)

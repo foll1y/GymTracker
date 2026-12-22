@@ -2,6 +2,7 @@ package com.example.gymtracker.data.backup
 
 import android.content.Context
 import android.net.Uri
+import androidx.room.withTransaction
 import com.example.gymtracker.data.local.*
 import com.example.gymtracker.data.model.ExerciseType
 import com.example.gymtracker.data.model.MuscleGroup
@@ -52,7 +53,7 @@ class BackupManager @Inject constructor(
         }
     }
 
-    internal suspend fun importFromJson(rawJson: String): BackupImportSummary {
+    internal suspend fun importFromJson(rawJson: String): BackupImportSummary = database.withTransaction {
         val root = JSONObject(rawJson)
 
         // Собираем имена упражнений, реально используемых в программах и тренировках бэкапа,
@@ -101,7 +102,7 @@ class BackupManager @Inject constructor(
 
         val existingPrograms = database.programDao().getAllProgramsWithDays().first()
         val existingProgramTitles = existingPrograms.map { it.program.title.lowercase().trim() }.toMutableSet()
-        val hasAnyActiveProgram = existingPrograms.any { it.program.isActive }
+        var hasAnyActiveProgram = existingPrograms.any { it.program.isActive }
 
         var importedPrograms = 0
         val programsJson = root.optJSONArray("programs") ?: JSONArray()
@@ -112,6 +113,9 @@ class BackupManager @Inject constructor(
             existingProgramTitles.add(title.lowercase())
 
             val isActive = pObj.optBoolean("isActive", false) && !hasAnyActiveProgram
+            if (isActive) {
+                hasAnyActiveProgram = true
+            }
             val programId = database.programDao().insertProgram(
                 ProgramEntity(
                     title = title,
@@ -231,7 +235,7 @@ class BackupManager @Inject constructor(
             importedWorkouts++
         }
 
-        return BackupImportSummary(
+        BackupImportSummary(
             importedWorkouts = importedWorkouts,
             importedPrograms = importedPrograms
         )

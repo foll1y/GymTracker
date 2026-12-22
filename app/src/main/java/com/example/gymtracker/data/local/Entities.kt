@@ -35,7 +35,8 @@ data class WorkoutEntity(
     val endTimeEpochMillis: Long = 0L,
     val avgHeartRate: Int? = null,
     val maxHeartRate: Int? = null,
-    val activeCalories: Int? = null
+    val activeCalories: Int? = null,
+    val programDayId: Long? = null
 )
 
 @Entity(

@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.gymtracker.data.local.ExerciseEntity
 import com.example.gymtracker.data.model.MuscleGroup
 import com.example.gymtracker.domain.Formulas
@@ -38,15 +39,15 @@ fun ProgressScreen(
     onOpenSettings: () -> Unit,
     viewModel: ProgressViewModel = hiltViewModel()
 ) {
-    val state by viewModel.uiState.collectAsState()
-    val period by viewModel.period.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val period by viewModel.period.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
     var expandedGroup by remember { mutableStateOf<MuscleGroup?>(null) }
     var selectedExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
     val exerciseHistory by remember(selectedExercise) {
         selectedExercise?.let { viewModel.getExerciseHistory(it.id) } ?: flowOf(emptyList())
-    }.collectAsState(initial = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,

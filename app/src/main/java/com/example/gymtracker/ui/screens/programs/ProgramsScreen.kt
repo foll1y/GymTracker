@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.gymtracker.data.local.ProgramEntity
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -28,7 +29,7 @@ fun ProgramsScreen(
     onOpenLlmImport: () -> Unit,
     viewModel: ProgramsViewModel = hiltViewModel()
 ) {
-    val programs by viewModel.programs.collectAsState()
+    val programs by viewModel.programs.collectAsStateWithLifecycle()
     var showCreateDialog by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ProgramEntity?>(null) }
 

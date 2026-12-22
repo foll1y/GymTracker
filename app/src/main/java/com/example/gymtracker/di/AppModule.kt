@@ -24,7 +24,9 @@ object AppModule {
             context,
             AppDatabase::class.java,
             "gym_tracker_v3.db"
-        ).build()
+        )
+            .addMigrations(AppDatabase.MIGRATION_1_2)
+            .build()
     }
 
     @Provides

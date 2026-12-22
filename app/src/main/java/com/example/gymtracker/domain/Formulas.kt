@@ -1,6 +1,6 @@
 package com.example.gymtracker.domain
 
-import java.util.concurrent.TimeUnit
+import java.time.LocalDate
 import kotlin.math.roundToInt
 
 object Formulas {
@@ -19,7 +19,7 @@ object Formulas {
      */
     fun calculateStreak(
         workoutDatesEpochDays: List<Long>,
-        todayEpochDay: Long = TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis())
+        todayEpochDay: Long = LocalDate.now().toEpochDay()
     ): Int {
         if (workoutDatesEpochDays.isEmpty()) return 0
         val sortedDays = workoutDatesEpochDays.distinct().sortedDescending()
@@ -41,6 +41,14 @@ object Formulas {
         }
         return streak
     }
+
+    fun calculateStreakFromDates(
+        workoutDates: Collection<LocalDate>,
+        today: LocalDate = LocalDate.now()
+    ): Int = calculateStreak(
+        workoutDatesEpochDays = workoutDates.map { it.toEpochDay() },
+        todayEpochDay = today.toEpochDay()
+    )
 
     fun roundOneDecimal(value: Float): Float = (value * 10f).roundToInt() / 10f
 

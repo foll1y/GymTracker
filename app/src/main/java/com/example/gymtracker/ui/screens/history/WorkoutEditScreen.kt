@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.gymtracker.ui.components.ExercisePickerSheet
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -25,18 +26,28 @@ import com.example.gymtracker.ui.components.ExercisePickerSheet
 fun WorkoutEditScreen(
     workoutId: Long,
     onBack: () -> Unit,
-    viewModel: HistoryViewModel = hiltViewModel()
+    viewModel: WorkoutEditViewModel = hiltViewModel()
 ) {
-    val state by viewModel.editState.collectAsState()
-    val allExercises by viewModel.allExercises.collectAsState()
+    val state by viewModel.editState.collectAsStateWithLifecycle()
+    val allExercises by viewModel.allExercises.collectAsStateWithLifecycle()
     var showPicker by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(workoutId) {
         viewModel.loadWorkoutForEdit(workoutId)
     }
 
+    LaunchedEffect(state.saveError) {
+        val err = state.saveError
+        if (err != null) {
+            snackbarHostState.showSnackbar(err)
+            viewModel.clearSaveError()
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),

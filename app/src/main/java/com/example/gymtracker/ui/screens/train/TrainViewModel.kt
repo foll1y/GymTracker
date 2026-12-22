@@ -7,6 +7,9 @@ import com.example.gymtracker.data.local.UserPreferences
 import com.example.gymtracker.data.local.WorkoutDao
 import com.example.gymtracker.data.model.ProgramDayWithExercises
 import com.example.gymtracker.domain.Formulas
+import com.example.gymtracker.domain.NextDayResolver
+import com.example.gymtracker.domain.PastWorkoutRef
+import com.example.gymtracker.domain.PlanDayRef
 import com.example.gymtracker.ui.screens.workout.ActiveWorkoutHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
@@ -15,7 +18,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 data class TrainUiState(
@@ -46,28 +48,29 @@ class TrainViewModel @Inject constructor(
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now()
         val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        val doneThisWeek = workouts
+        val localDates = workouts
             .map { Instant.ofEpochMilli(it.workout.dateEpochMillis).atZone(zone).toLocalDate() }
             .distinct()
-            .count { !it.isBefore(weekStart) && !it.isAfter(today) }
 
-        val streak = Formulas.calculateStreak(workouts.map { TimeUnit.MILLISECONDS.toDays(it.workout.dateEpochMillis) })
+        val doneThisWeek = localDates.count { !it.isBefore(weekStart) && !it.isAfter(today) }
+        val streak = Formulas.calculateStreakFromDates(localDates, today)
 
         val sortedDays = activeProgram?.days?.sortedBy { it.day.orderIndex } ?: emptyList()
-        val recommendedDayId = if (sortedDays.isNotEmpty()) {
-            val latest = workouts.firstOrNull()
-            if (latest != null && sortedDays.size > 1) {
-                val latestExIds = latest.exercises.map { it.exercise.id }.toSet()
-                val matchedIdx = sortedDays.indexOfFirst { d ->
-                    val dayIds = d.exercises.map { it.exercise.id }.toSet()
-                    dayIds.isNotEmpty() && dayIds.intersect(latestExIds).size >= (dayIds.size + 1) / 2
-                }
-                if (matchedIdx >= 0) sortedDays[(matchedIdx + 1) % sortedDays.size].day.id
-                else sortedDays.first().day.id
-            } else {
-                sortedDays.first().day.id
+        val recommendedDayId = NextDayResolver.resolveNextDay(
+            sortedDays = sortedDays.map { d ->
+                PlanDayRef(
+                    dayId = d.day.id,
+                    name = d.day.name,
+                    exerciseIds = d.exercises.map { it.exercise.id }.toSet()
+                )
+            },
+            recentWorkoutsDesc = workouts.map { w ->
+                PastWorkoutRef(
+                    programDayId = w.workout.programDayId,
+                    exerciseIds = w.exercises.map { it.exercise.id }.toSet()
+                )
             }
-        } else null
+        )?.dayId
 
         TrainUiState(
             activeProgramId = activeProgram?.program?.id,

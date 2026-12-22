@@ -2,6 +2,7 @@ package com.example.gymtracker.domain
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalDate
 
 class FormulasTest {
 
@@ -23,6 +24,18 @@ class FormulasTest {
 
         // Last workout 6 days ago -> streak broken
         assertEquals(0, Formulas.calculateStreak(listOf(today - 6, today - 8), todayEpochDay = today))
+    }
+
+    @Test
+    fun calculateStreakFromDates_usesLocalDatesDirectly() {
+        val today = LocalDate.of(2026, 12, 22)
+        val dates = listOf(
+            LocalDate.of(2026, 12, 22),
+            LocalDate.of(2026, 12, 20),
+            LocalDate.of(2026, 12, 17),
+            LocalDate.of(2026, 12, 10)
+        )
+        assertEquals(3, Formulas.calculateStreakFromDates(dates, today = today))
     }
 
     @Test

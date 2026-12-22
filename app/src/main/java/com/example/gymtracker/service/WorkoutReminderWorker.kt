@@ -11,6 +11,9 @@ import androidx.work.*
 import com.example.gymtracker.MainActivity
 import com.example.gymtracker.data.local.AppDatabase
 import com.example.gymtracker.data.local.UserPreferences
+import com.example.gymtracker.domain.NextDayResolver
+import com.example.gymtracker.domain.PastWorkoutRef
+import com.example.gymtracker.domain.PlanDayRef
 import com.example.gymtracker.domain.ReminderDecisionEngine
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -42,31 +45,39 @@ class WorkoutReminderWorker(
         if (!prefs.reminderEnabled.value) return Result.success()
 
         val db = ep.database()
-        val workouts = db.workoutDao().getAllWorkouts().first()
+        val rows = db.workoutDao().getWorkoutDateRows()
         val activeProgram = db.programDao().getActiveProgram().first()
 
         val zone = ZoneId.systemDefault()
-        val workoutDates = workouts.map {
-            Instant.ofEpochMilli(it.workout.dateEpochMillis).atZone(zone).toLocalDate()
+        val workoutDates = rows.map {
+            Instant.ofEpochMilli(it.dateEpochMillis).atZone(zone).toLocalDate()
         }.toSet()
 
-        val nextDayName = activeProgram?.days
-            ?.sortedBy { it.day.orderIndex }
-            ?.let { sortedDays ->
-                if (sortedDays.isEmpty()) null
-                else {
-                    val latest = workouts.firstOrNull()
-                    if (latest != null && sortedDays.size > 1) {
-                        val latestIds = latest.exercises.map { it.exercise.id }.toSet()
-                        val matchedIdx = sortedDays.indexOfFirst { d ->
-                            val dIds = d.exercises.map { it.exercise.id }.toSet()
-                            dIds.isNotEmpty() && dIds.intersect(latestIds).size >= (dIds.size + 1) / 2
-                        }
-                        if (matchedIdx >= 0) sortedDays[(matchedIdx + 1) % sortedDays.size].day.name
-                        else sortedDays.first().day.name
-                    } else sortedDays.first().day.name
-                }
+        val recentRows = rows.take(10)
+        val exerciseIdsByWorkoutId = if (recentRows.isNotEmpty()) {
+            db.workoutDao().getExerciseLinksForWorkouts(recentRows.map { it.id })
+                .groupBy({ it.workoutId }, { it.exerciseId })
+                .mapValues { it.value.toSet() }
+        } else {
+            emptyMap()
+        }
+
+        val sortedDays = activeProgram?.days?.sortedBy { it.day.orderIndex } ?: emptyList()
+        val nextDayName = NextDayResolver.resolveNextDay(
+            sortedDays = sortedDays.map { d ->
+                PlanDayRef(
+                    dayId = d.day.id,
+                    name = d.day.name,
+                    exerciseIds = d.exercises.map { it.exercise.id }.toSet()
+                )
+            },
+            recentWorkoutsDesc = recentRows.map { r ->
+                PastWorkoutRef(
+                    programDayId = r.programDayId,
+                    exerciseIds = exerciseIdsByWorkoutId[r.id].orEmpty()
+                )
             }
+        )?.name
 
         val decision = ReminderDecisionEngine.evaluate(
             workoutDates = workoutDates,

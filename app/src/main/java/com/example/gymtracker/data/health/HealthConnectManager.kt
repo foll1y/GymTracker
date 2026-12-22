@@ -7,9 +7,11 @@ import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.Duration
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -70,7 +72,7 @@ class HealthConnectManager @Inject constructor(
                     )
                 )
             )
-            val matchingSession = sessionResponse.records.firstOrNull()
+            val matchingSession = selectBestSession(sessionResponse.records, startInstant, endInstant)
             val effectiveStart = matchingSession?.startTime ?: startInstant
             val effectiveEnd = matchingSession?.endTime ?: endInstant
 
@@ -87,27 +89,53 @@ class HealthConnectManager @Inject constructor(
                 maxHr = bpm.maxOrNull()?.toInt()
             }
 
-            val activeCalResponse = c.readRecords(
-                ReadRecordsRequest(
-                    recordType = ActiveCaloriesBurnedRecord::class,
+            val agg = c.aggregate(
+                AggregateRequest(
+                    metrics = setOf(
+                        ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL,
+                        TotalCaloriesBurnedRecord.ENERGY_TOTAL
+                    ),
                     timeRangeFilter = TimeRangeFilter.between(effectiveStart, effectiveEnd)
                 )
             )
-            val activeCal = activeCalResponse.records.sumOf { it.energy.inKilocalories }
-            if (activeCal > 0) {
+            val activeCal = agg[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories ?: 0.0
+            if (activeCal > 0.0) {
                 calories = activeCal.toInt()
             } else {
-                val totalCalResponse = c.readRecords(
-                    ReadRecordsRequest(
-                        recordType = TotalCaloriesBurnedRecord::class,
-                        timeRangeFilter = TimeRangeFilter.between(effectiveStart, effectiveEnd)
-                    )
-                )
-                val totalCal = totalCalResponse.records.sumOf { it.energy.inKilocalories }
-                if (totalCal > 0) calories = totalCal.toInt()
+                val totalCal = agg[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories ?: 0.0
+                if (totalCal > 0.0) calories = totalCal.toInt()
             }
         }
 
         return WorkoutHealthData(avgHr, maxHr, calories)
+    }
+
+    private fun selectBestSession(
+        records: List<ExerciseSessionRecord>,
+        windowStart: Instant,
+        windowEnd: Instant
+    ): ExerciseSessionRecord? {
+        if (records.isEmpty()) return null
+        val overlapping = records.mapNotNull { rec ->
+            val overlapStart = maxOf(rec.startTime, windowStart)
+            val overlapEnd = minOf(rec.endTime, windowEnd)
+            val overlapSec = Duration.between(overlapStart, overlapEnd).seconds
+            if (overlapSec > 0L) rec to overlapSec else null
+        }
+        if (overlapping.isEmpty()) return null
+
+        val gymTypes = setOf(
+            ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
+            ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING,
+            ExerciseSessionRecord.EXERCISE_TYPE_CALISTHENICS,
+            ExerciseSessionRecord.EXERCISE_TYPE_WORKOUT
+        )
+
+        return overlapping.maxWithOrNull(
+            compareBy<Pair<ExerciseSessionRecord, Long>>(
+                { if (it.first.exerciseType in gymTypes) 1 else 0 },
+                { it.second }
+            )
+        )?.first
     }
 }

@@ -9,6 +9,10 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -25,6 +29,8 @@ fun FinishWorkoutSheet(
     onDiscard: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -67,6 +73,21 @@ fun FinishWorkoutSheet(
                 )
             }
 
+            state.saveError?.let { err ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
+
             if (state.filledUncheckedSetsCount > 0) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -102,6 +123,21 @@ fun FinishWorkoutSheet(
                 maxLines = 4,
                 modifier = Modifier.fillMaxWidth()
             )
+
+            state.saveError?.let { err ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
 
             if (state.filledUncheckedSetsCount > 0) {
                 Button(
@@ -143,13 +179,37 @@ fun FinishWorkoutSheet(
             }
 
             TextButton(
-                onClick = onDiscard,
+                onClick = { showDiscardConfirm = true },
                 enabled = !state.isSaving,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Отменить и удалить тренировку", color = MaterialTheme.colorScheme.error)
             }
         }
+    }
+
+    if (showDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirm = false },
+            title = { Text("Удалить тренировку?", fontWeight = FontWeight.Bold) },
+            text = { Text("Все введённые подходы будут безвозвратно потеряны.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDiscardConfirm = false
+                        onDiscard()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Удалить")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardConfirm = false }) {
+                    Text("Отмена")
+                }
+            }
+        )
     }
 }
 

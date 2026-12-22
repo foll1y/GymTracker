@@ -66,9 +66,7 @@ class ProgressViewModel @Inject constructor(
             Instant.ofEpochMilli(it.workout.dateEpochMillis).atZone(zone).toLocalDate()
         }.toSet()
 
-        val streak = Formulas.calculateStreak(
-            allWorkouts.map { TimeUnit.MILLISECONDS.toDays(it.workout.dateEpochMillis) }
-        )
+        val streak = Formulas.calculateStreakFromDates(allDates, LocalDate.now())
 
         val now = System.currentTimeMillis()
         val filtered = if (selectedPeriod.days != null) {

@@ -1,10 +1,13 @@
 package com.example.gymtracker.data.local
 
 import android.content.Context
+import android.util.Log
 import com.example.gymtracker.data.model.ExerciseType
 import com.example.gymtracker.data.model.MuscleGroup
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import javax.inject.Inject
@@ -15,11 +18,15 @@ class ExerciseCatalogSeeder @Inject constructor(
     @ApplicationContext private val context: Context,
     private val exerciseDao: ExerciseDao
 ) {
+    private val mutex = Mutex()
+
     suspend fun seedIfEmpty() = withContext(Dispatchers.IO) {
-        if (exerciseDao.getExerciseCount() > 0) return@withContext
-        val exercises = loadFromAssets()
-        if (exercises.isNotEmpty()) {
-            exerciseDao.insertAll(exercises)
+        mutex.withLock {
+            if (exerciseDao.getExerciseCount() > 0) return@withLock
+            val exercises = loadFromAssets()
+            if (exercises.isNotEmpty()) {
+                exerciseDao.insertAll(exercises)
+            }
         }
     }
 
@@ -58,7 +65,12 @@ class ExerciseCatalogSeeder @Inject constructor(
             }
             result
         } catch (e: Exception) {
+            Log.e(TAG, "Failed to load exercises_catalog.json", e)
             emptyList()
         }
+    }
+
+    companion object {
+        private const val TAG = "ExerciseCatalogSeeder"
     }
 }

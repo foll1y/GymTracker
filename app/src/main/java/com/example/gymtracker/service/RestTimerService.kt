@@ -18,7 +18,15 @@ import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import com.example.gymtracker.MainActivity
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -48,6 +56,7 @@ class RestTimerService : Service() {
                 timerManager.adjust(delta)
             }
             ACTION_STOP -> {
+                timerManager.onFinished()
                 stopTimerAndSelf()
             }
         }
@@ -56,10 +65,15 @@ class RestTimerService : Service() {
 
     private fun startCountdown(seconds: Int) {
         tickJob?.cancel()
-        val endRealtime = timerManager.state.value.endTimeElapsedRealtime.takeIf { it > SystemClock.elapsedRealtime() }
-            ?: (SystemClock.elapsedRealtime() + seconds * 1000L)
+        val nowRealtime = SystemClock.elapsedRealtime()
+        val nowWall = System.currentTimeMillis()
+        val state = timerManager.state.value
+        val endRealtime = state.endTimeElapsedRealtime.takeIf { it > nowRealtime }
+            ?: (nowRealtime + seconds * 1000L)
+        val endWallMillis = state.endTimeWallMillis.takeIf { it > nowWall }
+            ?: (nowWall + (endRealtime - nowRealtime))
 
-        startForeground(NOTIFICATION_ID_ONGOING, buildOngoingNotification(seconds))
+        startForeground(NOTIFICATION_ID_ONGOING, buildOngoingNotification(endWallMillis))
 
         tickJob = serviceScope.launch {
             while (isActive) {
@@ -72,8 +86,6 @@ class RestTimerService : Service() {
                     break
                 }
                 timerManager.onTick(remainingSec)
-                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                nm.notify(NOTIFICATION_ID_ONGOING, buildOngoingNotification(remainingSec))
                 delay(500L)
             }
         }
@@ -85,7 +97,7 @@ class RestTimerService : Service() {
         stopSelf()
     }
 
-    private fun notifyFinished() {
+    private suspend fun notifyFinished() {
         // Вибрация
         runCatching {
             val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -99,19 +111,6 @@ class RestTimerService : Service() {
             } else {
                 @Suppress("DEPRECATION")
                 vibrator.vibrate(400L)
-            }
-        }
-
-        // Мягкий звуковой сигнал с корректным release()
-        serviceScope.launch(Dispatchers.Default) {
-            var tone: ToneGenerator? = null
-            try {
-                tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 75)
-                tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 350)
-                delay(450L)
-            } catch (_: Exception) {
-            } finally {
-                runCatching { tone?.release() }
             }
         }
 
@@ -134,13 +133,22 @@ class RestTimerService : Service() {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.notify(NOTIFICATION_ID_DONE, doneNotif)
         }
+
+        // Ждём завершения звукового сигнала до вызова stopSelf() / serviceScope.cancel()
+        withContext(Dispatchers.Default) {
+            var tone: ToneGenerator? = null
+            try {
+                tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 75)
+                tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 350)
+                delay(450L)
+            } catch (_: Exception) {
+            } finally {
+                runCatching { tone?.release() }
+            }
+        }
     }
 
-    private fun buildOngoingNotification(remainingSec: Int): Notification {
-        val mins = remainingSec / 60
-        val secs = remainingSec % 60
-        val formatted = String.format("%02d:%02d", mins, secs)
-
+    private fun buildOngoingNotification(endTimeWallMillis: Long): Notification {
         val openAppIntent = PendingIntent.getActivity(
             this,
             1,
@@ -169,8 +177,12 @@ class RestTimerService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID_ONGOING)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("Отдых: $formatted")
+            .setContentTitle("Отдых между подходами")
             .setContentText("Нажмите, чтобы вернуться к тренировке")
+            .setWhen(endTimeWallMillis)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
