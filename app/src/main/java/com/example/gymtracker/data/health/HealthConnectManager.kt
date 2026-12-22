@@ -128,7 +128,7 @@ class HealthConnectManager @Inject constructor(
             ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
             ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING,
             ExerciseSessionRecord.EXERCISE_TYPE_CALISTHENICS,
-            ExerciseSessionRecord.EXERCISE_TYPE_WORKOUT
+            ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT
         )
 
         return overlapping.maxWithOrNull(
