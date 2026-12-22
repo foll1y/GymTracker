@@ -47,7 +47,7 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE workouts ADD COLUMN programDayId INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE workouts ADD COLUMN programDayId INTEGER")
             }
         }
     }

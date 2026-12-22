@@ -14,6 +14,11 @@
 # Health Connect
 -keep class androidx.health.connect.** { *; }
 -dontwarn androidx.health.connect.**
+-keep class androidx.health.platform.** { *; }
+-dontwarn androidx.health.platform.**
+
+# Compose 1.6 + Lifecycle 2.8 LocalLifecycleOwner reflective bridge
+-keep class androidx.compose.ui.platform.AndroidCompositionLocals_androidKt { *; }
 
 # Kotlin coroutines / serialization noise
 -dontwarn java.lang.instrument.ClassFileTransformer
